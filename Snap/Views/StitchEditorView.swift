@@ -294,38 +294,72 @@ private struct SeamAdjustmentView: View {
 
     private func seamPanel(plan: StitchPlan, index: Int) -> some View {
         let join = plan.joins[index]
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("第 \(index + 2) 张新增")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(join.advance) px")
-                    .font(.title3.monospacedDigit().weight(.medium))
+        return VStack(alignment: .leading, spacing: 14) {
+            // 下方截图：新增内容行数（原有控制）。
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("第 \(index + 2) 张新增")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(join.advance) px")
+                        .font(.title3.monospacedDigit().weight(.medium))
+                }
+                HStack(spacing: 10) {
+                    NudgeButton(systemImage: "minus") {
+                        model.nudgeAdvance(joinID: join.id, by: -1)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(join.advance) },
+                            set: { model.updateAdvance(joinID: join.id, to: Int($0.rounded())) }
+                        ),
+                        in: 0...Double(max(join.maximumAdvance, 1))
+                    )
+                    NudgeButton(systemImage: "plus") {
+                        model.nudgeAdvance(joinID: join.id, by: 1)
+                    }
+                }
+            }
+
+            Divider()
+
+            // 上方截图：裁掉尾部行数（接缝上移，下方图不变）。
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("裁掉第 \(index + 1) 张底部")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(join.trimAbove) px")
+                        .font(.title3.monospacedDigit().weight(.medium))
+                }
+                HStack(spacing: 10) {
+                    NudgeButton(systemImage: "minus") {
+                        model.nudgeTrimAbove(joinID: join.id, by: -1)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(join.trimAbove) },
+                            set: { model.updateTrimAbove(joinID: join.id, to: Int($0.rounded())) }
+                        ),
+                        in: 0...Double(max(join.maximumTrimAbove, 1))
+                    )
+                    NudgeButton(systemImage: "plus") {
+                        model.nudgeTrimAbove(joinID: join.id, by: 1)
+                    }
+                }
+            }
+
+            HStack {
+                statusLine(join)
+                Spacer(minLength: 4)
                 if join.isEdited {
                     Button("重置") { model.resetAdvance(joinID: join.id) }
                         .font(.footnote)
                         .buttonStyle(.borderless)
                 }
             }
-
-            HStack(spacing: 10) {
-                NudgeButton(systemImage: "minus") {
-                    model.nudgeAdvance(joinID: join.id, by: -1)
-                }
-                Slider(
-                    value: Binding(
-                        get: { Double(join.advance) },
-                        set: { model.updateAdvance(joinID: join.id, to: Int($0.rounded())) }
-                    ),
-                    in: 0...Double(max(join.maximumAdvance, 1))
-                )
-                NudgeButton(systemImage: "plus") {
-                    model.nudgeAdvance(joinID: join.id, by: 1)
-                }
-            }
-
-            statusLine(join)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)

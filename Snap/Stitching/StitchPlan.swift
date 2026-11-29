@@ -19,8 +19,13 @@ struct StitchPlan {
         let score: Double
         /// Upper bound: a screenshot cannot contribute more than its scrolling band.
         let maximumAdvance: Int
+        /// Rows trimmed from the END of the scrolling band of the frame ABOVE this
+        /// seam (frame `index`). Moves the seam up without changing the lower frame.
+        var trimAbove: Int = 0
+        /// Upper bound for trimming the frame above this seam.
+        let maximumTrimAbove: Int = 0
 
-        var isEdited: Bool { advance != automaticAdvance }
+        var isEdited: Bool { advance != automaticAdvance || trimAbove != 0 }
     }
 
     var sticky: StickyRegionDetector.Regions
@@ -46,7 +51,9 @@ struct StitchPlan {
     }
 
     var totalHeight: Int {
-        sticky.top + firstContentHeight + joins.reduce(0) { $0 + $1.advance } + sticky.bottom
+        let added = joins.reduce(0) { $0 + $1.advance }
+        let trimmed = joins.reduce(0) { $0 + $1.trimAbove }
+        return sticky.top + firstContentHeight + added - trimmed + sticky.bottom
     }
 
     var hasUnmatchedJoins: Bool { joins.contains { !$0.matched } }
@@ -59,8 +66,14 @@ struct StitchPlan {
     /// image below the seam. That is what lets the preview keep the seam pinned
     /// steadily on screen during an adjustment.
     func seamRow(atJoinIndex index: Int) -> Int {
-        var row = sticky.top + contentHeight
-        for i in 0..<min(max(index, 0), joins.count) { row += joins[i].advance }
+        var row = sticky.top + firstContentHeight
+        let upTo = min(max(index, 0), joins.count)
+        for i in 0..<upTo {
+            row += joins[i].advance
+            row -= joins[i].trimAbove
+        }
+        // 当前接缝上方那张图被裁掉的部分，也把接缝线向上移。
+        if joins.indices.contains(index) { row -= joins[index].trimAbove }
         return row
     }
 }
@@ -114,6 +127,14 @@ enum StitchEngine {
             } else {
                 bandHeight = 0
             }
+            // trimAbove 作用于接缝上方那张图（帧 index）的内容带。
+            let aboveIndex = index
+            let aboveBand: Int
+            if frameHeights.indices.contains(aboveIndex) {
+                aboveBand = max(0, frameHeights[aboveIndex] - sticky.top - sticky.bottom)
+            } else {
+                aboveBand = bandHeight
+            }
 
             // An offset larger than the band means the frames share nothing
             // usable, so treat it as no overlap rather than clamping it into a
@@ -124,7 +145,9 @@ enum StitchEngine {
                     automaticAdvance: alignment.offset,
                     matched: true,
                     score: alignment.score,
-                    maximumAdvance: bandHeight
+                    maximumAdvance: bandHeight,
+                    trimAbove: 0,
+                    maximumTrimAbove: aboveBand
                 )
             }
             // No overlap: contribute this frame's full band, chrome excluded.
@@ -133,7 +156,9 @@ enum StitchEngine {
                 automaticAdvance: bandHeight,
                 matched: false,
                 score: 0,
-                maximumAdvance: bandHeight
+                maximumAdvance: bandHeight,
+                trimAbove: 0,
+                maximumTrimAbove: aboveBand
             )
         }
     }

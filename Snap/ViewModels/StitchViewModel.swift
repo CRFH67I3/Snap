@@ -98,6 +98,27 @@ final class StitchViewModel: ObservableObject {
         schedulePreview()
     }
 
+    /// 裁掉接缝上方那张图尾部若干行（接缝上移，下方图不变）。
+    func updateTrimAbove(joinID: UUID, to value: Int) {
+        guard var current = plan,
+              let index = current.joins.firstIndex(where: { $0.id == joinID }) else { return }
+        current.joins[index].trimAbove = min(max(value, 0), current.joins[index].maximumTrimAbove)
+        plan = current
+        schedulePreview()
+    }
+
+    /// trimAbove 的相对微调（供长按 ± 按钮使用）。
+    func nudgeTrimAbove(joinID: UUID, by delta: Int) {
+        guard var current = plan,
+              let index = current.joins.firstIndex(where: { $0.id == joinID }) else { return }
+        let join = current.joins[index]
+        let updated = min(max(join.trimAbove + delta, 0), join.maximumTrimAbove)
+        guard updated != join.trimAbove else { return }
+        current.joins[index].trimAbove = updated
+        plan = current
+        scheduleRender()
+    }
+
     /// Applies a relative nudge, reading the current value from the model rather
     /// than from a captured one.
     ///
@@ -139,6 +160,7 @@ final class StitchViewModel: ObservableObject {
         guard var current = plan,
               let index = current.joins.firstIndex(where: { $0.id == joinID }) else { return }
         current.joins[index].advance = current.joins[index].automaticAdvance
+        current.joins[index].trimAbove = 0
         plan = current
         schedulePreview()
     }

@@ -31,21 +31,30 @@ enum StitchRenderer {
             cursor += plan.sticky.top
         }
 
-        // The first screenshot contributes its whole scrolling band.
-        result.append(Placement(
-            frameIndex: 0, sourceTop: plan.sticky.top, height: plan.contentHeight, destinationTop: cursor
-        ))
-        cursor += plan.contentHeight
+        // 帧 0 贡献它的整个滚动带。join[0].trimAbove 裁掉的是帧 0 内容带的末尾。
+        let firstBandHeight = plan.contentHeight
+        let firstTrim = plan.joins.first?.trimAbove ?? 0
+        let firstDrawn = max(0, firstBandHeight - firstTrim)
+        if firstDrawn > 0 {
+            result.append(Placement(
+                frameIndex: 0, sourceTop: plan.sticky.top, height: firstDrawn, destinationTop: cursor
+            ))
+            cursor += firstDrawn
+        }
 
-        // Every later screenshot contributes only its newly revealed rows, taken
-        // from the bottom of ITS OWN scrolling band (frame heights may differ).
+        // 后续每帧贡献其新增行；join[i-1] 的 trimAbove 已在上面一帧应用。
+        // join[i].trimAbove 会裁掉帧 i+1（本段）的末尾，留给下一帧处理。
         for (index, join) in plan.joins.enumerated() {
             let frameIndex = index + 1
             guard plan.frameHeights.indices.contains(frameIndex) else { continue }
             let frameHeight = plan.frameHeights[frameIndex]
             let contentBottom = frameHeight - plan.sticky.bottom
             let bandHeight = max(0, frameHeight - plan.sticky.top - plan.sticky.bottom)
-            let advance = min(max(join.advance, 0), bandHeight)
+            var advance = min(max(join.advance, 0), bandHeight)
+            // 本帧末尾被下一接缝的 trimAbove 裁掉。
+            if plan.joins.indices.contains(index + 1) {
+                advance = max(0, advance - plan.joins[index + 1].trimAbove)
+            }
             guard advance > 0 else { continue }
             result.append(Placement(
                 frameIndex: frameIndex,
