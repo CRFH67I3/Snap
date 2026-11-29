@@ -34,22 +34,26 @@ enum OverlapMatcher {
     private static let candidatesToVerify = 12
 
     static func align(reference: FrameBitmap, next: FrameBitmap) -> Alignment? {
-        let height = reference.height
-        guard next.height == height, next.width == reference.width else { return nil }
-        let minimumRun = max(90, Int(Double(height) * minimumRunFraction))
+        let refHeight = reference.height
+        let nextHeight = next.height
+        // Only width must match; heights may differ (e.g. a shorter viewport).
+        guard next.width == reference.width else { return nil }
+        let minimumRun = max(90, Int(Double(min(refHeight, nextHeight)) * minimumRunFraction))
 
         // Pass 1 — cheap scan over every plausible offset, keeping the best runs.
+        // For offset k: reference row (i+k) and next row i must both be valid,
+        // so i ranges over 0..<min(refHeight - k, nextHeight).
         var candidates: [(offset: Int, run: Int, start: Int, end: Int)] = []
         var longestSeen = 0
         var offset = minimumOffset
-        while offset < height {
-            // No later offset can beat what we already have: the overlap can be
-            // at most `height - offset` rows and that only shrinks from here.
-            if height - offset <= longestSeen { break }
+        while offset < refHeight {
+            // Max possible overlap for this and any larger offset.
+            let maxOverlap = min(refHeight - offset, nextHeight)
+            if maxOverlap <= longestSeen { break }
 
             var runStart = -1
             var best = 0, bestStart = 0, bestEnd = 0
-            for i in 0..<(height - offset) {
+            for i in 0..<maxOverlap {
                 if FrameBitmap.signaturesMatch(reference, i + offset, next, i) {
                     if runStart < 0 { runStart = i }
                     let length = i - runStart + 1

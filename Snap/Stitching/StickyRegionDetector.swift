@@ -56,12 +56,15 @@ enum StickyRegionDetector {
     private static func detectFromMotion(
         frames: [FrameBitmap], alignments: [OverlapMatcher.Alignment?]
     ) -> Regions? {
-        guard let height = frames.first?.height else { return nil }
         var tops: [Int] = []
         var bottoms: [Int] = []
-        for alignment in alignments.compactMap({ $0 }) {
+        // 每个 alignment 对应一对相邻帧 (frames[i], frames[i+1])。
+        // 底部冻结区按“下一帧”的高度算：它贡献的新内容来自其自身底部。
+        for (index, alignment) in alignments.enumerated() {
+            guard let alignment else { continue }
             tops.append(alignment.contentTop)
-            bottoms.append(max(0, height - alignment.offset - alignment.contentBottom))
+            let nextHeight = frames.indices.contains(index + 1) ? frames[index + 1].height : frames.first?.height ?? 0
+            bottoms.append(max(0, nextHeight - alignment.offset - alignment.contentBottom))
         }
         guard let top = tops.min(), let bottom = bottoms.min() else { return nil }
         return Regions(top: top, bottom: bottom)
@@ -73,15 +76,17 @@ enum StickyRegionDetector {
     private static func detectFrozenInPlace(frames: [FrameBitmap]) -> Regions {
         guard let reference = frames.first, frames.count >= 2 else { return .none }
         let others = Array(frames.dropFirst())
-        guard others.allSatisfy({
-            $0.height == reference.height && $0.bytesPerRow == reference.bytesPerRow
-        }) else { return .none }
+        // 只要求宽度（bytesPerRow）一致；高度可不同。太短的帧在逐行
+        // 比较时跳过该行即可。
+        guard others.allSatisfy({ $0.bytesPerRow == reference.bytesPerRow }) else { return .none }
 
         let limit = Int(Double(reference.height) * maxBandFraction)
 
         func isFrozen(_ row: Int) -> Bool {
-            others.allSatisfy {
-                FrameBitmap.rowSimilarity(reference, row, $0, row) >= frozenRowSimilarity
+            others.allSatisfy { other in
+                // 帧不够高就没有这一行，视为“不冻结”，避免误判。
+                guard row < other.height else { return false }
+                return FrameBitmap.rowSimilarity(reference, row, other, row) >= frozenRowSimilarity
             }
         }
 

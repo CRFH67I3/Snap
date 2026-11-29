@@ -56,10 +56,10 @@ enum PhotoLibraryService {
 
         for item in items {
             if let previous = current.last {
-                let sameSize = previous.pixelWidth == item.pixelWidth
-                    && previous.pixelHeight == item.pixelHeight
+                // 只要求宽度一致；高度可不同（例如不同机型的截图）。
+                let sameWidth = previous.pixelWidth == item.pixelWidth
                 let closeInTime = previous.creationDate.timeIntervalSince(item.creationDate) <= groupingWindow
-                if !(sameSize && closeInTime) {
+                if !(sameWidth && closeInTime) {
                     groups.append(ScreenshotGroup(items: current.reversed()))
                     current = []
                 }

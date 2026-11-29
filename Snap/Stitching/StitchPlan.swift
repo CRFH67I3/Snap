@@ -27,13 +27,26 @@ struct StitchPlan {
     var joins: [Join]
     let frameCount: Int
     let frameWidth: Int
-    let frameHeight: Int
+    /// Height of each frame; heights may differ, only widths must match.
+    let frameHeights: [Int]
 
-    /// Height of the scrolling band, i.e. the frame minus the frozen chrome.
-    var contentHeight: Int { frameHeight - sticky.top - sticky.bottom }
+    /// Height of the FIRST frame's scrolling band (frame minus frozen chrome).
+    /// The first frame contributes its whole band, so the output starts with it.
+    var contentHeight: Int { firstContentHeight }
+
+    private var firstContentHeight: Int {
+        guard let h = frameHeights.first else { return 0 }
+        return h - sticky.top - sticky.bottom
+    }
+
+    /// Scrolling-band height of a given frame.
+    func contentHeight(ofFrame index: Int) -> Int {
+        guard frameHeights.indices.contains(index) else { return firstContentHeight }
+        return frameHeights[index] - sticky.top - sticky.bottom
+    }
 
     var totalHeight: Int {
-        sticky.top + contentHeight + joins.reduce(0) { $0 + $1.advance } + sticky.bottom
+        sticky.top + firstContentHeight + joins.reduce(0) { $0 + $1.advance } + sticky.bottom
     }
 
     var hasUnmatchedJoins: Bool { joins.contains { !$0.matched } }
@@ -66,19 +79,20 @@ enum StitchEngine {
         detectSticky: Bool
     ) -> StitchPlan? {
         guard let first = frames.first else { return nil }
-        guard frames.allSatisfy({ $0.width == first.width && $0.height == first.height }) else { return nil }
+        // 只要求宽度一致；高度可不同。
+        guard frames.allSatisfy({ $0.width == first.width }) else { return nil }
 
         let sticky = detectSticky
             ? StickyRegionDetector.detect(frames: frames, alignments: alignments)
             : .none
-        let contentHeight = first.height - sticky.top - sticky.bottom
+        let frameHeights = frames.map { $0.height }
 
         return StitchPlan(
             sticky: sticky,
-            joins: makeJoins(alignments: alignments, contentHeight: contentHeight),
+            joins: makeJoins(alignments: alignments, frameHeights: frameHeights, sticky: sticky),
             frameCount: frames.count,
             frameWidth: first.width,
-            frameHeight: first.height
+            frameHeights: frameHeights
         )
     }
 
@@ -86,30 +100,40 @@ enum StitchEngine {
     /// the frozen regions. Cheap: the alignment work is already done.
     static func makeJoins(
         alignments: [OverlapMatcher.Alignment?],
-        contentHeight: Int
+        frameHeights: [Int],
+        sticky: StickyRegionDetector.Regions
     ) -> [StitchPlan.Join] {
-        alignments.map { alignment in
+        alignments.enumerated().map { index, alignment in
+            // join[i] 对应帧 i+1 贡献的新增内容，其上限是该帧自己的内容带高度。
+            let frameIndex = index + 1
+            let bandHeight: Int
+            if frameHeights.indices.contains(frameIndex) {
+                bandHeight = max(0, frameHeights[frameIndex] - sticky.top - sticky.bottom)
+            } else if let first = frameHeights.first {
+                bandHeight = max(0, first - sticky.top - sticky.bottom)
+            } else {
+                bandHeight = 0
+            }
+
             // An offset larger than the band means the frames share nothing
             // usable, so treat it as no overlap rather than clamping it into a
             // fake alignment.
-            if let alignment, alignment.offset <= contentHeight {
+            if let alignment, alignment.offset <= bandHeight {
                 return StitchPlan.Join(
                     advance: alignment.offset,
                     automaticAdvance: alignment.offset,
                     matched: true,
                     score: alignment.score,
-                    maximumAdvance: contentHeight
+                    maximumAdvance: bandHeight
                 )
             }
-            // No overlap: the user scrolled a whole screen or more, so some
-            // content is genuinely missing. Contribute the full band — chrome
-            // still excluded — and flag the gap rather than inventing pixels.
+            // No overlap: contribute this frame's full band, chrome excluded.
             return StitchPlan.Join(
-                advance: contentHeight,
-                automaticAdvance: contentHeight,
+                advance: bandHeight,
+                automaticAdvance: bandHeight,
                 matched: false,
                 score: 0,
-                maximumAdvance: contentHeight
+                maximumAdvance: bandHeight
             )
         }
     }

@@ -38,13 +38,17 @@ enum StitchRenderer {
         cursor += plan.contentHeight
 
         // Every later screenshot contributes only its newly revealed rows, taken
-        // from the bottom of its scrolling band.
-        let contentBottom = plan.frameHeight - plan.sticky.bottom
+        // from the bottom of ITS OWN scrolling band (frame heights may differ).
         for (index, join) in plan.joins.enumerated() {
-            let advance = min(max(join.advance, 0), plan.contentHeight)
+            let frameIndex = index + 1
+            guard plan.frameHeights.indices.contains(frameIndex) else { continue }
+            let frameHeight = plan.frameHeights[frameIndex]
+            let contentBottom = frameHeight - plan.sticky.bottom
+            let bandHeight = max(0, frameHeight - plan.sticky.top - plan.sticky.bottom)
+            let advance = min(max(join.advance, 0), bandHeight)
             guard advance > 0 else { continue }
             result.append(Placement(
-                frameIndex: index + 1,
+                frameIndex: frameIndex,
                 sourceTop: contentBottom - advance,
                 height: advance,
                 destinationTop: cursor
@@ -52,10 +56,10 @@ enum StitchRenderer {
             cursor += advance
         }
 
-        if plan.sticky.bottom > 0 {
+        if plan.sticky.bottom > 0, let lastHeight = plan.frameHeights.last {
             result.append(Placement(
                 frameIndex: max(plan.frameCount - 1, 0),
-                sourceTop: contentBottom,
+                sourceTop: lastHeight - plan.sticky.bottom,
                 height: plan.sticky.bottom,
                 destinationTop: cursor
             ))

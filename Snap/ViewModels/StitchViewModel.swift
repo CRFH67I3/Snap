@@ -64,8 +64,8 @@ final class StitchViewModel: ObservableObject {
             return
         }
         guard let first = loaded.first,
-              loaded.allSatisfy({ $0.width == first.width && $0.height == first.height }) else {
-            stage = .failed("这些截图尺寸不一致，无法拼接。")
+              loaded.allSatisfy({ $0.width == first.width }) else {
+            stage = .failed("这些截图宽度不一致，无法拼接。")
             return
         }
 
@@ -145,13 +145,13 @@ final class StitchViewModel: ObservableObject {
 
     func updateSticky(top: Int? = nil, bottom: Int? = nil) {
         guard var current = plan else { return }
-        let maximum = current.frameHeight / 3
+        let maximum = (current.frameHeights.min() ?? 0) / 3
         if let top { current.sticky.top = min(max(top, 0), maximum) }
         if let bottom { current.sticky.bottom = min(max(bottom, 0), maximum) }
-        // The joins are bounded by the scrolling band, so they are rebuilt
-        // whenever that band changes — but the alignment work is not redone.
+        // The joins are bounded by each frame's scrolling band, so they are rebuilt
+        // whenever the bands change — but the alignment work is not redone.
         current.joins = StitchEngine.makeJoins(
-            alignments: alignments, contentHeight: current.contentHeight
+            alignments: alignments, frameHeights: current.frameHeights, sticky: current.sticky
         )
         plan = current
         schedulePreview()
