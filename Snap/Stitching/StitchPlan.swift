@@ -21,9 +21,9 @@ struct StitchPlan {
         let maximumAdvance: Int
         /// Rows trimmed from the END of the scrolling band of the frame ABOVE this
         /// seam (frame `index`). Moves the seam up without changing the lower frame.
-        var trimAbove: Int = 0
+        var trimAbove: Int
         /// Upper bound for trimming the frame above this seam.
-        let maximumTrimAbove: Int = 0
+        let maximumTrimAbove: Int
 
         var isEdited: Bool { advance != automaticAdvance || trimAbove != 0 }
     }
