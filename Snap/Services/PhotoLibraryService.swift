@@ -2,32 +2,12 @@ import Photos
 import UIKit
 
 enum PhotoLibraryService {
-    /// Screenshots taken more than this far apart belong to different attempts.
-    private static let groupingWindow: TimeInterval = 90
-
     static func requestAuthorization() async -> PHAuthorizationStatus {
         await withCheckedContinuation { continuation in
             PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
                 continuation.resume(returning: status)
             }
         }
-    }
-
-    /// Recent screenshots, newest first, clustered into runs.
-    static func fetchScreenshotGroups(limit: Int = 120) -> [ScreenshotGroup] {
-        let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.predicate = NSPredicate(
-            format: "(mediaSubtypes & %d) != 0",
-            PHAssetMediaSubtype.photoScreenshot.rawValue
-        )
-        options.fetchLimit = limit
-
-        let result = PHAsset.fetchAssets(with: .image, options: options)
-        var items: [ScreenshotItem] = []
-        result.enumerateObjects { asset, _, _ in items.append(ScreenshotItem(asset: asset)) }
-
-        return group(items: items)
     }
 
     /// Builds a stitch group from images the user picked manually via the system
@@ -46,29 +26,6 @@ enum PhotoLibraryService {
         }
         guard items.count >= 2 else { return nil }
         return ScreenshotGroup(items: items)
-    }
-
-    /// Splits newest-first screenshots into runs, returning each run in reading
-    /// order (oldest first) because that is the order they stitch in.
-    static func group(items: [ScreenshotItem]) -> [ScreenshotGroup] {
-        var groups: [ScreenshotGroup] = []
-        var current: [ScreenshotItem] = []
-
-        for item in items {
-            if let previous = current.last {
-                // 只要求宽度一致；高度可不同（例如不同机型的截图）。
-                let sameWidth = previous.pixelWidth == item.pixelWidth
-                let closeInTime = previous.creationDate.timeIntervalSince(item.creationDate) <= groupingWindow
-                if !(sameWidth && closeInTime) {
-                    groups.append(ScreenshotGroup(items: current.reversed()))
-                    current = []
-                }
-            }
-            current.append(item)
-        }
-        if !current.isEmpty { groups.append(ScreenshotGroup(items: current.reversed())) }
-
-        return groups.filter { $0.count >= 2 }
     }
 
     static func loadThumbnail(for item: ScreenshotItem, targetSize: CGSize) async -> UIImage? {

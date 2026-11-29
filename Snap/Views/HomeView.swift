@@ -60,7 +60,7 @@ struct HomeView: View {
     private var groupList: some View {
         List {
             Section {
-                Text("在任意 App 里一边滚动一边连续截图，回到这里选择那一组截图即可拼接。")
+                Text("选择一组截图拼接成一张长图。每次选择会替换上一次的图片。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -75,12 +75,12 @@ struct HomeView: View {
             }
 
             if isLoading {
-                HStack { ProgressView(); Text("正在查找截图…") }
+                HStack { ProgressView(); Text("正在读取…") }
             } else if groups.isEmpty {
                 ContentUnavailableView(
-                    "没有找到成组的截图",
+                    "还没有选择图片",
                     systemImage: "photo.on.rectangle.angled",
-                    description: Text("连续拍摄的两张以上、尺寸相同的截图会显示在这里。也可以点上方按钮手动选择图片拼接。")
+                    description: Text("点上方按钮选择两张或更多图片，即可拼接成长截图。")
                 )
             } else {
                 ForEach(groups) { group in
@@ -112,11 +112,10 @@ struct HomeView: View {
     private func reload() {
         isLoading = true
         Task.detached(priority: .userInitiated) {
-            let auto = PhotoLibraryService.fetchScreenshotGroups()
-            let picked = PickedGroupStore.loadAll()
+            // 只显示用户手动保存的那一组（Store 保证只保留最新一组）。
+            let saved = PickedGroupStore.loadAll()
             await MainActor.run {
-                // 手动选择的组放前面，自动检测的放后面。
-                groups = picked + auto
+                groups = saved
                 isLoading = false
             }
         }
